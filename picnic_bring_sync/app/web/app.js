@@ -36,6 +36,7 @@ const state = {
   lastResults: new Map(), // Ergebnis des letzten Syncs pro UID
   config: null,
   maxQuantity: 10,
+  picnicAvailable: true,
 };
 
 /* ---------- Hilfen ---------- */
@@ -78,8 +79,10 @@ async function loadItems() {
     if (data.error) {
       showConfigError(data.error, data.todo_lists || []);
       state.items = [];
+      state.picnicAvailable = true;
     } else {
       state.items = data.items;
+      state.picnicAvailable = data.picnic_available !== false;
     }
   } catch (err) {
     state.items = [];
@@ -91,8 +94,24 @@ async function loadItems() {
   const uids = new Set(state.items.map((i) => i.uid));
   for (const uid of [...state.quantities.keys()]) if (!uids.has(uid)) state.quantities.delete(uid);
   $("#loading").hidden = true;
+  $("#picnic-warning").hidden = state.picnicAvailable;
   renderItems();
 }
+
+$("#picnic-reload").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = "Wird neu geladen …";
+  try {
+    const res = await api("api/picnic/reload", { method: "POST" });
+    toast(res.picnic_available ? "Picnic ist wieder verbunden" : "Picnic ist weiterhin nicht erreichbar – bitte später erneut versuchen");
+  } catch (err) {
+    toast(`Neu laden fehlgeschlagen: ${err.message}`);
+  }
+  btn.disabled = false;
+  btn.textContent = "Picnic-Verbindung neu laden";
+  await loadItems();
+});
 
 function showConfigError(message, lists) {
   const box = $("#list-error");
@@ -149,7 +168,7 @@ function updateSelection() {
   all.disabled = total === 0;
   $("#selection-info").textContent = total ? `${selected} von ${total} ausgewählt` : "";
   const btn = $("#sync-btn");
-  btn.disabled = selected === 0;
+  btn.disabled = selected === 0 || !state.picnicAvailable;
   btn.textContent = selected === 1 ? "1 Artikel an Picnic senden" : `${selected} Artikel an Picnic senden`;
 }
 

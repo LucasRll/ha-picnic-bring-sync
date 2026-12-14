@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- Ist der Picnic-Warenkorb nicht verfügbar, wird die Bring-Liste trotzdem angezeigt. Der Sync ist dann gesperrt, und es erscheint ein Knopf „Picnic-Verbindung neu laden“.
+
 ## 0.1.4
 
 - AppArmor-Profil vereinfacht (ohne Include-Dateien und Unterprofil), damit es sich auf Home Assistant OS laden lässt. Erlaubt nur die nötigen Capabilities und Netzwerkzugriffe, kein Schreiben in Kernel- und Systemeinstellungen.

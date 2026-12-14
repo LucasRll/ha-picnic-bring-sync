@@ -26,6 +26,14 @@
     <!-- Einkaufsliste -->
     <section id="tab-list" class="panel">
       <div id="list-error" class="notice error" hidden></div>
+      <div id="picnic-warning" class="notice warn" hidden>
+        <b>Picnic ist gerade nicht erreichbar.</b>
+        Der Warenkorb in Home Assistant ist „nicht verfügbar“, deshalb kann nichts übertragen werden.
+        Meist hilft es, die Verbindung neu zu laden.
+        <div class="notice-actions">
+          <button class="primary small" id="picnic-reload">Picnic-Verbindung neu laden</button>
+        </div>
+      </div>
 
       <div class="card">
         <div class="toolbar">

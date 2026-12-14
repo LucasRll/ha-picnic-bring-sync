@@ -34,11 +34,16 @@ class FakeHA:
         self.cart: list[str] = []
         self.notifications: list[dict] = []
         self.calls: list[tuple[str, dict]] = []
+        self.picnic_unavailable = False
 
     def states(self):
         return [
             {"entity_id": BRING, "state": str(self.open_count()), "attributes": {"friendly_name": "Sassi Und Lucas"}},
-            {"entity_id": PICNIC, "state": str(len(self.cart)), "attributes": {"friendly_name": "Picnic Warenkorb"}},
+            {
+                "entity_id": PICNIC,
+                "state": "unavailable" if self.picnic_unavailable else str(len(self.cart)),
+                "attributes": {"friendly_name": "Picnic Warenkorb"},
+            },
             {"entity_id": "todo.putzplan", "state": "0", "attributes": {"friendly_name": "Putzplan"}},
             {"entity_id": "light.kueche", "state": "on", "attributes": {}},
         ]
@@ -68,6 +73,10 @@ class FakeHA:
                         item["status"] = data["status"]
                         return 200, []
                 return 400, {"message": f"Unable to find To-do item '{data['item']}'"}
+            if (domain, service) == ("homeassistant", "reload_config_entry"):
+                if data.get("entity_id") == PICNIC:
+                    self.picnic_unavailable = False
+                return 200, []
             if domain in ("persistent_notification", "notify"):
                 self.notifications.append({"service": f"{domain}.{service}", **data})
                 return 200, []

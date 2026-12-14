@@ -141,3 +141,18 @@ def test_static_and_traversal(env):
         assert "javascript" in resp.headers["Content-Type"]
     with urllib.request.urlopen(base + "/../../main.py") as resp:
         assert b"Picnic Sync" in resp.read()  # fällt auf index.html zurück
+
+
+def test_picnic_unavailable_blocks_sync_and_reload(env):
+    fake, app, call = env
+    fake.picnic_unavailable = True
+    _, data = call("GET", "/api/items")
+    assert data["picnic_available"] is False
+    assert len(data["items"]) == 12  # Liste wird trotzdem angezeigt
+    status, err = call("POST", "/api/sync", {"items": data["items"][:1]})
+    assert status == 409 and "nicht verfügbar" in err["error"]
+    assert fake.cart == []
+
+    _, res = call("POST", "/api/picnic/reload", {})
+    assert res["picnic_available"] is True
+    assert ("homeassistant.reload_config_entry", {"entity_id": PICNIC}) in fake.calls

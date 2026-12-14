@@ -7,6 +7,7 @@ import logging
 import mimetypes
 import os
 import sys
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -59,6 +60,7 @@ class App:
         picnic = self.options["picnic_entity"]
         problems = []
         names = {}
+        picnic_available = True
         for role, entity in (("Bring-Liste", bring), ("Picnic-Warenkorb", picnic)):
             state = self.ha.get_state(entity)
             if state is not None:
@@ -66,7 +68,11 @@ class App:
             if state is None:
                 problems.append(f"{role} „{entity}“ gibt es in Home Assistant nicht.")
             elif state.get("state") == "unavailable":
-                problems.append(f"{role} „{entity}“ ist gerade nicht verfügbar.")
+                if entity == picnic:
+                    # Liste trotzdem anzeigen, nur der Sync ist gesperrt
+                    picnic_available = False
+                else:
+                    problems.append(f"{role} „{entity}“ ist gerade nicht verfügbar.")
         if problems:
             return {
                 "config": self.config(),
@@ -96,7 +102,23 @@ class App:
         config = self.config()
         config["bring_name"] = names.get(bring, bring)
         config["picnic_name"] = names.get(picnic, picnic)
-        return {"config": config, "items": items}
+        return {"config": config, "items": items, "picnic_available": picnic_available}
+
+    def picnic_available(self) -> bool:
+        state = self.ha.get_state(self.options["picnic_entity"])
+        return state is not None and state.get("state") not in ("unavailable", "unknown")
+
+    def reload_picnic(self, timeout: float = 20) -> dict:
+        """Picnic-Integration neu laden und warten, bis der Warenkorb wieder verfügbar ist."""
+        self.ha.call_service(
+            "homeassistant", "reload_config_entry", {"entity_id": self.options["picnic_entity"]}
+        )
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self.picnic_available():
+                return {"picnic_available": True}
+            time.sleep(1)
+        return {"picnic_available": False}
 
     def start_sync(self, body: dict) -> dict:
         max_q = int(self.options["max_quantity"])
@@ -114,6 +136,8 @@ class App:
                 items.append(SyncItem(uid=uid, summary=summary, search=search, quantity=quantity))
         if not items:
             raise ValueError("Keine Artikel ausgewählt.")
+        if not self.picnic_available():
+            raise RuntimeError("Der Picnic-Warenkorb ist gerade nicht verfügbar. Bitte die Picnic-Verbindung neu laden.")
         return self.sync.start(items)
 
 
@@ -163,6 +187,8 @@ def make_handler(app: App, allow_all: bool):
                     self._static(path)
                 elif method == "POST" and path == "/api/sync":
                     self._json(app.start_sync(self._body()), HTTPStatus.ACCEPTED)
+                elif method == "POST" and path == "/api/picnic/reload":
+                    self._json(app.reload_picnic())
                 elif method == "POST" and path == "/api/mappings":
                     body = self._body()
                     app.store.set_mapping(str(body.get("bring", "")), str(body.get("search", "")))
