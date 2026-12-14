@@ -8,8 +8,12 @@ LABEL \
   io.hass.type="app" \
   io.hass.arch="aarch64|amd64"
 
-# Keine externen Abhängigkeiten: nur die Python-Standardbibliothek
+# Keine externen Abhängigkeiten: nur die Python-Standardbibliothek.
+# Bytecode wird beim Build erzeugt, zur Laufzeit muss /app nicht beschreibbar sein
+# (passend zum AppArmor-Profil, das /app nur lesend freigibt).
+ENV PYTHONDONTWRITEBYTECODE=1
 COPY app /app
+RUN python3 -m compileall -q /app
 WORKDIR /app
 
 CMD [ "python3", "-u", "/app/main.py" ]

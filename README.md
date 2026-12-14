@@ -17,6 +17,7 @@ A Home Assistant app that moves your **Bring!** shopping list into your **Picnic
 - Progress view with loading animation, a result dialog and a Home Assistant notification (optionally also to a `notify.*` service)
 - History of the last 30 syncs
 - Works on desktop and mobile, light and dark mode
+- Security rating 8/8: Ingress only (no exposed ports), custom AppArmor profile, no extra privileges
 
 ## How it works
 
