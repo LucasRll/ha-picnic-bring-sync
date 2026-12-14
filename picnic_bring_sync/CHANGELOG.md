@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7
+
+- Veraltete Option `watchdog` durch einen Docker-`HEALTHCHECK` ersetzt.
+- Optionen mit Standardwert aus `config.yaml` entfernt (`startup`, `boot`, `ingress_port`).
+
 ## 0.1.6
 
 Code-Review, keine neuen Funktionen:
@@ -8,7 +13,6 @@ Code-Review, keine neuen Funktionen:
 - Robustheit: unerwartete Fehler liefern eine saubere Fehlermeldung statt eines Verbindungsabbruchs; beschädigte Datendateien werden gesichert statt überschrieben; Daten werden mit fsync geschrieben.
 - Ablauf: Verlauf wird gespeichert, bevor das Ergebnis angezeigt wird; Benachrichtigung blockiert die Anzeige nicht mehr.
 - Barrierefreiheit: Tabs, Fortschrittsbalken und Meldungen für Screenreader ausgezeichnet, Fokus im Dialog, sichtbarer Tastaturfokus, reduzierte Animationen auf Wunsch des Systems.
-- Watchdog: Home Assistant startet die App neu, falls sie nicht mehr antwortet.
 - Mindestversion Home Assistant 2024.8 angegeben.
 
 ## 0.1.5

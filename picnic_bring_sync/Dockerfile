@@ -16,5 +16,9 @@ COPY app /app
 RUN python3 -m compileall -q /app
 WORKDIR /app
 
+# Statusprüfung (ersetzt das veraltete "watchdog" in config.yaml): fragt lokal den Sync-Status ab
+HEALTHCHECK --interval=60s --timeout=10s --start-period=20s --retries=3 \
+  CMD [ "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/api/sync', timeout=5)" ]
+
 # with-contenv übergibt die Container-Umgebung (u. a. SUPERVISOR_TOKEN) an Python
 CMD [ "/command/with-contenv", "python3", "/app/main.py" ]

@@ -1,5 +1,7 @@
 # Picnic Bring Sync
 
+[![CI](https://github.com/LucasRll/ha-picnic-bring-sync/actions/workflows/ci.yaml/badge.svg)](https://github.com/LucasRll/ha-picnic-bring-sync/actions/workflows/ci.yaml)
+
 A Home Assistant app that moves your **Bring!** shopping list into your **Picnic** shopping cart with one click.
 
 > [!NOTE]
@@ -73,13 +75,14 @@ cd picnic_bring_sync/app
 HA_URL=http://127.0.0.1:8123/api DATA_DIR=/tmp/pbs PORT=8099 python main.py
 # open http://localhost:8099
 
-# Run the tests and linters
+# Install the dev tools and run the tests and linters
+pip install -r requirements-dev.txt
 python -m pytest
 ruff check . && ruff format --check .
 mypy picnic_bring_sync/app
 ```
 
-Lint and type-check settings live in `pyproject.toml`.
+Lint and type-check settings live in `pyproject.toml`. The GitHub Actions workflow in `.github/workflows/ci.yaml` runs the app linter, Ruff, mypy, pytest, ESLint and a Docker build on every push and pull request.
 
 ## License
 
