@@ -1,5 +1,5 @@
 name: Picnic Bring Sync
-version: "0.1.3"
+version: "0.1.4"
 slug: picnic_bring_sync
 description: Überträgt den Bring-Einkaufszettel per Knopfdruck in den Picnic-Warenkorb.
 url: https://github.com/LucasRll/ha-picnic-bring-sync
