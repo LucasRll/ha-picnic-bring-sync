@@ -73,9 +73,13 @@ cd picnic_bring_sync/app
 HA_URL=http://127.0.0.1:8123/api DATA_DIR=/tmp/pbs PORT=8099 python main.py
 # open http://localhost:8099
 
-# Run the tests
-python -m pytest tests
+# Run the tests and linters
+python -m pytest
+ruff check . && ruff format --check .
+mypy picnic_bring_sync/app
 ```
+
+Lint and type-check settings live in `pyproject.toml`.
 
 ## License
 

@@ -1,0 +1,21 @@
+# Entwicklungswerkzeuge (Lint und Tests). Die App selbst nutzt nur die Python-Standardbibliothek.
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+src = ["picnic_bring_sync/app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "S", "BLE", "RUF", "N", "C4", "PTH", "DTZ", "LOG", "G", "A"]
+# RUF001-003: deutsche Texte enthalten bewusst „“, – und ×
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S310", "PLR2004"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+mypy_path = "picnic_bring_sync/app"
+check_untyped_defs = true
+ignore_missing_imports = true

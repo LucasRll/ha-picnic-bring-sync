@@ -1,6 +1,8 @@
 import json
 import sys
 import threading
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -23,9 +25,22 @@ from sync import wait_for  # noqa: E402
 @pytest.mark.parametrize(
     "text,expected",
     [
-        ("", 1), (None, 1), ("2", 2), ("2x", 2), ("2 x", 2), ("x3", 3), ("× 4", 4),
-        ("3 Stück", 3), ("2 Dosen", 2), ("4 Pck.", 4), ("500 g", 1), ("1,5 l", 1),
-        ("bio", 1), ("0", 1), ("99", 10), ("2 Flaschen", 2),
+        ("", 1),
+        (None, 1),
+        ("2", 2),
+        ("2x", 2),
+        ("2 x", 2),
+        ("x3", 3),
+        ("× 4", 4),
+        ("3 Stück", 3),
+        ("2 Dosen", 2),
+        ("4 Pck.", 4),
+        ("500 g", 1),
+        ("1,5 l", 1),
+        ("bio", 1),
+        ("0", 1),
+        ("99", 10),
+        ("2 Flaschen", 2),
     ],
 )
 def test_parse_quantity(text, expected):
@@ -39,18 +54,22 @@ def env(tmp_path):
     threading.Thread(target=ha_server.serve_forever, daemon=True).start()
     ha = HomeAssistant(f"http://127.0.0.1:{ha_server.server_port}/api", "token")
     options = {
-        "bring_entity": BRING, "picnic_entity": PICNIC, "max_quantity": 10,
-        "notification": True, "notify_service": "notify.mobile_app_test",
+        "bring_entity": BRING,
+        "picnic_entity": PICNIC,
+        "max_quantity": 10,
+        "notification": True,
+        "notify_service": "notify.mobile_app_test",
     }
     app = App(ha, Store(tmp_path), options)
     app_server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app, True))
     threading.Thread(target=app_server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{app_server.server_port}"
 
-    def call(method, path, body=None):
-        data = json.dumps(body).encode() if body is not None else None
+    def call(method, path, body=None, raw=None, content_type="application/json"):
+        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
         req = urllib.request.Request(base + path, data=data, method=method)
-        req.add_header("Content-Type", "application/json")
+        if content_type:
+            req.add_header("Content-Type", content_type)
         try:
             with urllib.request.urlopen(req) as resp:
                 return resp.status, json.loads(resp.read())
@@ -64,7 +83,7 @@ def env(tmp_path):
 
 
 def test_items_quantities_and_mapping(env):
-    fake, app, call = env
+    _, _, call = env
     status, data = call("GET", "/api/items")
     assert status == 200
     by_name = {i["summary"]: i for i in data["items"]}
@@ -110,6 +129,10 @@ def test_sync_flow(env):
     assert not {"Hafermilch", "Aufschnitt", "Tomatenmark"} & open_names  # abgehakt
     assert any(i["summary"] == "Hafermilch" and i["status"] == "completed" for i in fake.bring)
 
+    # Die Benachrichtigung wird nach dem Freigeben des Jobs verschickt
+    deadline = time.monotonic() + 5
+    while len(fake.notifications) < 2 and time.monotonic() < deadline:
+        time.sleep(0.02)
     services = [n["service"] for n in fake.notifications]
     assert services == ["persistent_notification.create", "notify.mobile_app_test"]
     assert "Heiße Zitrone" in fake.notifications[0]["message"]
@@ -119,11 +142,11 @@ def test_sync_flow(env):
 
 
 def test_bad_config_lists_todo_entities(env):
-    fake, app, call = env
+    _, app, call = env
     app.options["bring_entity"] = "todo.bring"
     _, data = call("GET", "/api/items")
     assert "todo.bring" in data["error"]
-    assert [l["entity_id"] for l in data["todo_lists"]] == [PICNIC, "todo.putzplan", BRING]
+    assert [t["entity_id"] for t in data["todo_lists"]] == [PICNIC, "todo.putzplan", BRING]
 
 
 def test_empty_selection_rejected(env):
@@ -139,12 +162,16 @@ def test_static_and_traversal(env):
         assert b"Picnic Sync" in resp.read()
     with urllib.request.urlopen(base + "/app.js") as resp:
         assert "javascript" in resp.headers["Content-Type"]
-    with urllib.request.urlopen(base + "/../../main.py") as resp:
-        assert b"Picnic Sync" in resp.read()  # fällt auf index.html zurück
+    with urllib.request.urlopen(base + "/einkauf") as resp:
+        assert b"Picnic Sync" in resp.read()  # unbekannte Seite -> Oberfläche
+    for path in ("/../../main.py", "/fehlt.js"):
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(base + path)
+        assert exc.value.code == 404
 
 
 def test_picnic_unavailable_blocks_sync_and_reload(env):
-    fake, app, call = env
+    fake, _, call = env
     fake.picnic_unavailable = True
     _, data = call("GET", "/api/items")
     assert data["picnic_available"] is False
@@ -156,3 +183,66 @@ def test_picnic_unavailable_blocks_sync_and_reload(env):
     _, res = call("POST", "/api/picnic/reload", {})
     assert res["picnic_available"] is True
     assert ("homeassistant.reload_config_entry", {"entity_id": PICNIC}) in fake.calls
+
+
+def test_request_validation(env):
+    _, _, call = env
+    status, data = call("POST", "/api/sync", raw=b"{kaputt")
+    assert status == 400 and "JSON" in data["error"]
+    status, _ = call("POST", "/api/sync", raw=b"[1, 2]")
+    assert status == 400
+    status, data = call("POST", "/api/sync", {"items": "nope"})
+    assert status == 400
+    # Formular-Posts (CSRF) werden abgelehnt
+    status, data = call(
+        "POST", "/api/mappings", raw=b"bring=x&search=y", content_type="application/x-www-form-urlencoded"
+    )
+    assert status == 400 and "JSON" in data["error"]
+    status, _ = call("POST", "/api/mappings", raw=b"x" * (300 * 1024))
+    assert status == 400
+    status, data = call("POST", "/api/mappings", {"bring": "Milch", "search": "x" * 500})
+    assert status == 400 and "zu lang" in data["error"]
+
+
+def test_unexpected_error_returns_json_500(env):
+    _, app, call = env
+
+    def boom():
+        raise KeyError("intern")
+
+    app.items = boom
+    status, data = call("GET", "/api/items")
+    assert status == 500
+    assert "intern" not in data["error"]
+
+
+def test_security_headers(env):
+    _, _, call = env
+    with urllib.request.urlopen(call.base + "/") as resp:
+        assert resp.headers["X-Content-Type-Options"] == "nosniff"
+        assert "frame-ancestors 'self'" in resp.headers["Content-Security-Policy"]
+
+
+def test_sync_conflict_when_running(env):
+    _, app, call = env
+    _, data = call("GET", "/api/items")
+    with app.sync._lock:
+        app.sync._state.running = True
+    status, err = call("POST", "/api/sync", {"items": data["items"][:1]})
+    assert status == 409 and "läuft bereits" in err["error"]
+    with app.sync._lock:
+        app.sync._state.running = False
+
+
+def test_rejects_non_http_url():
+    with pytest.raises(ValueError):
+        HomeAssistant("file:///etc/passwd", "token")
+
+
+def test_corrupt_store_is_backed_up(tmp_path):
+    (tmp_path / "mappings.json").write_text("{kaputt", encoding="utf-8")
+    store = Store(tmp_path)
+    assert store.mappings() == []
+    assert (tmp_path / "mappings.json.defekt").exists()
+    store.set_mapping("Milch", "Hafermilch")
+    assert store.search_term_for("milch") == "Hafermilch"

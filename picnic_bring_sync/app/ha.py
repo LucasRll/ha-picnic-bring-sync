@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlparse
 
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_URL = "http://supervisor/core/api"
-S6_ENV_DIR = "/run/s6/container_environment"
+S6_ENV_DIR = Path("/run/s6/container_environment")
+DEFAULT_TIMEOUT = 30.0
 
 
 def _find_token() -> tuple[str, str]:
@@ -25,14 +29,19 @@ def _find_token() -> tuple[str, str]:
         if value:
             return value.strip(), f"Umgebungsvariable {name}"
     for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
+        path = S6_ENV_DIR / name
         try:
-            with open(os.path.join(S6_ENV_DIR, name), encoding="utf-8") as fh:
-                value = fh.read().strip()
-            if value:
-                return value, f"{S6_ENV_DIR}/{name}"
+            value = path.read_text(encoding="utf-8").strip()
         except OSError:
             continue
+        if value:
+            return value, str(path)
     return "", ""
+
+
+def _entity_path(entity_id: str) -> str:
+    """Entity-ID für die URL kodieren (verhindert z. B. '/' oder '?' im Pfad)."""
+    return quote(entity_id, safe="")
 
 
 class HAError(Exception):
@@ -45,8 +54,13 @@ class HAError(Exception):
 
 
 class HomeAssistant:
-    def __init__(self, base_url: str | None = None, token: str | None = None, timeout: float = 30) -> None:
+    def __init__(
+        self, base_url: str | None = None, token: str | None = None, timeout: float = DEFAULT_TIMEOUT
+    ) -> None:
         self.base_url = (base_url or os.environ.get("HA_URL") or DEFAULT_URL).rstrip("/")
+        # Nur HTTP(S) zulassen, damit urlopen nie z. B. file:// öffnet.
+        if urlparse(self.base_url).scheme not in ("http", "https"):
+            raise ValueError(f"Ungültige Home-Assistant-URL: {self.base_url}")
         source = "Parameter"
         if not token:
             token, source = _find_token()
@@ -54,26 +68,24 @@ class HomeAssistant:
         if self.token:
             _LOGGER.info("Supervisor-Token gefunden (%s)", source)
         else:
-            _LOGGER.error("Kein Supervisor-Token gefunden – Zugriff auf Home Assistant wird fehlschlagen.")
+            _LOGGER.error("Kein Supervisor-Token gefunden - Zugriff auf Home Assistant wird fehlschlagen.")
         self.timeout = timeout
 
     # -- Low level -----------------------------------------------------------
     def _request(self, method: str, path: str, payload: Any | None = None) -> Any:
         url = f"{self.base_url}{path}"
         data = json.dumps(payload).encode() if payload is not None else None
-        req = urllib.request.Request(url, data=data, method=method)
+        req = urllib.request.Request(url, data=data, method=method)  # noqa: S310 - Schema in __init__ geprüft
         req.add_header("Authorization", f"Bearer {self.token}")
         req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310
                 body = resp.read()
         except urllib.error.HTTPError as err:
             raw = err.read().decode(errors="replace")
             message = raw
-            try:
+            with contextlib.suppress(ValueError, AttributeError):
                 message = json.loads(raw).get("message", raw)
-            except (ValueError, AttributeError):
-                pass
             if err.code == 401:
                 message = "Kein Zugriff auf Home Assistant (401). Bitte die App neu starten."
             raise HAError(message or f"HTTP {err.code}", err.code) from err
@@ -87,7 +99,7 @@ class HomeAssistant:
             return body.decode(errors="replace")
 
     def call_service(self, domain: str, service: str, data: dict, return_response: bool = False) -> Any:
-        path = f"/services/{domain}/{service}"
+        path = f"/services/{quote(domain, safe='')}/{quote(service, safe='')}"
         if return_response:
             path += "?return_response"
         _LOGGER.debug("Service %s.%s %s", domain, service, data)
@@ -96,7 +108,7 @@ class HomeAssistant:
     # -- Todo helpers ----------------------------------------------------------
     def get_state(self, entity_id: str) -> dict | None:
         try:
-            return self._request("GET", f"/states/{entity_id}")
+            return self._request("GET", f"/states/{_entity_path(entity_id)}")
         except HAError as err:
             if err.status == 404:
                 return None
@@ -121,7 +133,9 @@ class HomeAssistant:
         response = self.call_service(
             "todo", "get_items", {"entity_id": entity_id, "status": [status]}, return_response=True
         )
-        service_response = (response or {}).get("service_response", {})
+        if not isinstance(response, dict):
+            raise HAError("Unerwartete Antwort von Home Assistant auf todo.get_items.")
+        service_response = response.get("service_response") or {}
         return service_response.get(entity_id, {}).get("items", [])
 
     def add_todo_item(self, entity_id: str, summary: str) -> None:
@@ -138,4 +152,6 @@ class HomeAssistant:
         )
         if notify_service:
             domain, _, service = notify_service.partition(".")
+            if not domain or not service:
+                raise HAError(f"Ungültiger Benachrichtigungsdienst: {notify_service}")
             self.call_service(domain, service, {"title": title, "message": message})

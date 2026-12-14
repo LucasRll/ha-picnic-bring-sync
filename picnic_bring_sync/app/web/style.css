@@ -35,6 +35,8 @@ body {
 }
 [hidden] { display: none !important; }
 button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+#dlg-title:focus { outline: none; }
 input { font: inherit; color: inherit; }
 
 /* Kopf */
@@ -95,7 +97,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 .qty { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--field); }
 .qty button { width: 32px; height: 34px; border: 0; background: none; color: var(--text); font-size: 18px; }
 .qty button:hover { background: var(--line); }
-.qty input { width: 38px; height: 34px; border: 0; background: none; text-align: center; -moz-appearance: textfield; }
+.qty input { width: 38px; height: 34px; border: 0; background: none; text-align: center; appearance: textfield; -moz-appearance: textfield; }
 .qty input::-webkit-inner-spin-button { -webkit-appearance: none; }
 
 .search { position: relative; }
@@ -177,6 +179,9 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 20; background: #323232; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.25); max-width: calc(100% - 32px); }
+.toast { opacity: 0; pointer-events: none; transition: opacity .2s; }
+.toast.show { opacity: 1; }
+.toast:empty { padding: 0; box-shadow: none; }
 
 /* Mobil */
 @media (max-width: 640px) {
@@ -191,4 +196,9 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--primary); 
   .mapping-form { grid-template-columns: 1fr; }
   .mapping-form .arrow { display: none; }
   .primary { min-width: 0; width: 100%; }
+}
+
+/* Bewegungen reduzieren, wenn das System es wünscht */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

@@ -9,12 +9,12 @@ LABEL \
   io.hass.arch="aarch64|amd64"
 
 # Keine externen Abhängigkeiten: nur die Python-Standardbibliothek.
-# Bytecode wird beim Build erzeugt, zur Laufzeit muss /app nicht beschreibbar sein
-# (passend zum AppArmor-Profil, das /app nur lesend freigibt).
-ENV PYTHONDONTWRITEBYTECODE=1
+# Bytecode wird beim Build erzeugt, damit zur Laufzeit nichts nach /app geschrieben wird.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 COPY app /app
 RUN python3 -m compileall -q /app
 WORKDIR /app
 
 # with-contenv übergibt die Container-Umgebung (u. a. SUPERVISOR_TOKEN) an Python
-CMD [ "/command/with-contenv", "python3", "-u", "/app/main.py" ]
+CMD [ "/command/with-contenv", "python3", "/app/main.py" ]

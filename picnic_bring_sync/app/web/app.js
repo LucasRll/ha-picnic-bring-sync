@@ -8,7 +8,7 @@ const api = async (path, options = {}) => {
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   let data = {};
-  try { data = await res.json(); } catch (_) { /* leer */ }
+  try { data = await res.json(); } catch { /* leere oder keine JSON-Antwort */ }
   if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
   return data;
 };
@@ -41,12 +41,16 @@ const state = {
 
 /* ---------- Hilfen ---------- */
 let toastTimer;
+// Die Live-Region bleibt im DOM (nur unsichtbar), damit Screenreader neue Meldungen ansagen.
 function toast(msg) {
   const el = $("#toast");
   el.textContent = msg;
-  el.hidden = false;
+  el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 2500);
+  toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+    el.textContent = "";
+  }, 2500);
 }
 
 function fmtDate(iso) {
@@ -59,19 +63,26 @@ document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => showTab(btn.dataset.tab));
 });
 function showTab(name) {
-  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach((b) => {
+    const active = b.dataset.tab === name;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
   document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
   if (name === "mappings") loadMappings();
   if (name === "history") loadHistory();
 }
 
 /* ---------- Einkaufsliste ---------- */
+let loadSeq = 0;
 async function loadItems() {
+  const seq = ++loadSeq;
   $("#loading").hidden = false;
   $("#empty").hidden = true;
   $("#list-error").hidden = true;
   try {
     const data = await api("api/items");
+    if (seq !== loadSeq) return; // eine neuere Anfrage läuft bereits
     state.config = data.config;
     state.maxQuantity = data.config.max_quantity;
     const c = data.config;
@@ -85,6 +96,7 @@ async function loadItems() {
       state.picnicAvailable = data.picnic_available !== false;
     }
   } catch (err) {
+    if (seq !== loadSeq) return;
     state.items = [];
     const box = $("#list-error");
     box.textContent = `Liste konnte nicht geladen werden: ${err.message}`;
@@ -145,12 +157,12 @@ function renderItems() {
         ${badge}
       </div>
       <div class="qty">
-        <button type="button" class="minus" aria-label="Weniger">−</button>
-        <input type="number" min="1" max="${state.maxQuantity}" value="${qty}" aria-label="Menge">
-        <button type="button" class="plus" aria-label="Mehr">+</button>
+        <button type="button" class="minus" aria-label="Weniger ${esc(item.summary)}">−</button>
+        <input type="number" min="1" max="${esc(state.maxQuantity)}" value="${esc(qty)}" aria-label="Menge für ${esc(item.summary)}">
+        <button type="button" class="plus" aria-label="Mehr ${esc(item.summary)}">+</button>
       </div>
       <div class="search">
-        <input type="text" value="${esc(item.search)}" placeholder="${esc(item.summary)}" aria-label="Suchbegriff bei Picnic">
+        <input type="text" maxlength="200" value="${esc(item.search)}" placeholder="${esc(item.summary)}" aria-label="Suchbegriff bei Picnic für ${esc(item.summary)}">
         ${item.mapped ? ICON_PIN : ""}
       </div>`;
     list.appendChild(li);
@@ -255,16 +267,33 @@ $("#sync-btn").addEventListener("click", async () => {
     showResult({ results: [], summary: { total: 0, done: 0 }, error: err.message });
     return;
   }
-  poll();
+  startPolling();
 });
 
+let polling = false;
+
+function setProgress(done, total) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  $("#bar-fill").style.width = `${pct}%`;
+  const bar = $("#bar");
+  bar.setAttribute("aria-valuenow", String(pct));
+  $("#progress-count").textContent = `${done} von ${total}`;
+}
+
 function openProgress(total) {
+  document.body.setAttribute("aria-busy", "true");
   $("#overlay").hidden = false;
   $("#progress-view").hidden = false;
   $("#result-view").hidden = true;
   $("#progress-text").textContent = "Starte …";
-  $("#bar-fill").style.width = "0%";
-  $("#progress-count").textContent = `0 von ${total}`;
+  setProgress(0, total);
+  $("#dlg-title").focus();
+}
+
+function startPolling() {
+  if (polling) return;
+  polling = true;
+  poll();
 }
 
 async function poll() {
@@ -276,14 +305,13 @@ async function poll() {
     setTimeout(poll, 1500);
     return;
   }
-  const pct = status.total ? Math.round((status.done / status.total) * 100) : 0;
-  $("#bar-fill").style.width = `${pct}%`;
-  $("#progress-count").textContent = `${status.done} von ${status.total}`;
+  setProgress(status.done, status.total);
   if (status.current) $("#progress-text").textContent = `„${status.current}“ wird in den Warenkorb gelegt …`;
   if (status.running) {
     setTimeout(poll, 400);
   } else {
-    $("#bar-fill").style.width = "100%";
+    polling = false;
+    setProgress(status.total, status.total);
     setTimeout(() => showResult(status), 350);
   }
 }
@@ -299,7 +327,7 @@ function showResult(status) {
   if (status.error && done === 0) kind = "err";
   else if (problems.length || status.error) kind = done === 0 ? "err" : "warn";
   icon.className = `result-icon ${kind}`;
-  icon.innerHTML = kind === "ok" ? ICON_OK : kind === "warn" ? ICON_WARN : ICON_ERR;
+  icon.innerHTML = { ok: ICON_OK, warn: ICON_WARN, err: ICON_ERR }[kind];
 
   if (kind === "ok") {
     $("#result-title").textContent = "Alles im Warenkorb";
@@ -325,6 +353,8 @@ function showResult(status) {
   $("#progress-view").hidden = true;
   $("#result-view").hidden = false;
   $("#overlay").hidden = false;
+  document.body.removeAttribute("aria-busy");
+  $("#result-close").focus();
 }
 
 $("#result-problems").addEventListener("click", async (e) => {
@@ -341,6 +371,7 @@ $("#result-problems").addEventListener("click", async (e) => {
 
 async function closeResult() {
   $("#overlay").hidden = true;
+  $("#sync-btn").focus();
   showTab("list");
   await loadItems();
 }
@@ -414,10 +445,12 @@ async function loadHistory() {
     const { history } = await api("api/history");
     $("#history").innerHTML = history.map((h) => {
       const s = h.summary || {};
-      const dot = h.error || s.done === 0 ? "err" : s.done < s.total ? "warn" : "ok";
+      let dot = "ok";
+      if (h.error || s.done === 0) dot = "err";
+      else if (s.done < s.total) dot = "warn";
       const rows = (h.results || []).map((r) => `
         <li><span class="st-${esc(r.status)}">${r.status === "done" ? "✓" : "✗"}</span>
-          ${esc(r.summary)}${r.quantity > 1 ? ` ×${r.quantity}` : ""}
+          ${esc(r.summary)}${r.quantity > 1 ? ` ×${esc(r.quantity)}` : ""}
           ${r.search.toLowerCase() !== r.summary.toLowerCase() ? `<span class="muted"> (Suche: ${esc(r.search)})</span>` : ""}
           ${r.status !== "done" ? `<span class="muted"> – ${esc(r.message)}</span>` : ""}
         </li>`).join("");
@@ -425,8 +458,8 @@ async function loadHistory() {
         <li class="hist"><details>
           <summary>
             <span class="dot ${dot}"></span>
-            <span class="grow">${fmtDate(h.started)}</span>
-            <span class="muted">${s.done ?? 0} von ${s.total ?? 0} übertragen</span>
+            <span class="grow">${esc(fmtDate(h.started))}</span>
+            <span class="muted">${esc(s.done ?? 0)} von ${esc(s.total ?? 0)} übertragen</span>
           </summary>
           <ul>${rows}${h.error ? `<li class="st-error">Abbruch: ${esc(h.error)}</li>` : ""}</ul>
         </details></li>`;
@@ -444,10 +477,10 @@ async function loadHistory() {
     const status = await api("api/sync");
     if (status.running) {
       openProgress(status.total);
-      poll();
+      startPolling();
     } else if (status.results?.length) {
       state.lastResults = new Map(status.results.map((r) => [r.uid, r]));
     }
-  } catch (_) { /* egal */ }
+  } catch { /* Status nicht abrufbar: Liste trotzdem laden */ }
   await loadItems();
 })();

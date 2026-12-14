@@ -26,9 +26,18 @@ class FakeHA:
         self.bring = [
             {"summary": s, "uid": str(uuid.uuid4()), "status": "needs_action", "description": d}
             for s, d in [
-                ("Agavendicksaft", ""), ("Aufschnitt", ""), ("Blumenkohl", ""), ("Getränke", ""),
-                ("Hafermilch", "3x"), ("Heiße Zitrone", ""), ("Kokosmilch", "2 Dosen"), ("Kräuter", ""),
-                ("Kürbiskerne", "200 g"), ("Nougat Bits", ""), ("Tomatenmark", ""), ("Toilettenpapier", ""),
+                ("Agavendicksaft", ""),
+                ("Aufschnitt", ""),
+                ("Blumenkohl", ""),
+                ("Getränke", ""),
+                ("Hafermilch", "3x"),
+                ("Heiße Zitrone", ""),
+                ("Kokosmilch", "2 Dosen"),
+                ("Kräuter", ""),
+                ("Kürbiskerne", "200 g"),
+                ("Nougat Bits", ""),
+                ("Tomatenmark", ""),
+                ("Toilettenpapier", ""),
             ]
         ]
         self.cart: list[str] = []
@@ -38,7 +47,11 @@ class FakeHA:
 
     def states(self):
         return [
-            {"entity_id": BRING, "state": str(self.open_count()), "attributes": {"friendly_name": "Sassi Und Lucas"}},
+            {
+                "entity_id": BRING,
+                "state": str(self.open_count()),
+                "attributes": {"friendly_name": "Sassi Und Lucas"},
+            },
             {
                 "entity_id": PICNIC,
                 "state": "unavailable" if self.picnic_unavailable else str(len(self.cart)),
@@ -96,7 +109,7 @@ def make_server(fake: FakeHA, port: int = 0) -> ThreadingHTTPServer:
             self.end_headers()
             self.wfile.write(body)
 
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             path = urlparse(self.path).path
             if path == "/api/states":
                 return self._send(200, fake.states())
@@ -108,7 +121,7 @@ def make_server(fake: FakeHA, port: int = 0) -> ThreadingHTTPServer:
                 return self._send(404, {"message": "Entity not found."})
             return self._send(404, {"message": "not found"})
 
-        def do_POST(self):  # noqa: N802
+        def do_POST(self):
             url = urlparse(self.path)
             parts = url.path.split("/")
             if len(parts) == 5 and parts[2] == "services":

@@ -1,5 +1,5 @@
 name: Picnic Bring Sync
-version: "0.1.5"
+version: "0.1.6"
 slug: picnic_bring_sync
 description: Überträgt den Bring-Einkaufszettel per Knopfdruck in den Picnic-Warenkorb.
 url: https://github.com/LucasRll/ha-picnic-bring-sync
@@ -7,11 +7,14 @@ arch:
   - aarch64
   - amd64
 init: false
+# todo.get_items über die REST-API (return_response) gibt es seit Home Assistant 2024.8
+homeassistant: "2024.8.0"
 startup: application
 boot: auto
 homeassistant_api: true
 ingress: true
 ingress_port: 8099
+watchdog: tcp://[HOST]:[PORT:8099]
 panel_icon: mdi:cart-arrow-right
 panel_title: Picnic Sync
 options:

@@ -6,8 +6,9 @@ import logging
 import threading
 import time
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
+from errors import ConflictError
 from ha import HAError, HomeAssistant
 from store import Store
 
@@ -21,7 +22,7 @@ NOT_CHECKED = "not_checked"  # in Picnic, aber Abhaken in Bring fehlgeschlagen
 ERROR = "error"  # sonstiger Fehler, bleibt in Bring
 
 
-@dataclass
+@dataclass(frozen=True)
 class SyncItem:
     uid: str
     summary: str
@@ -67,12 +68,13 @@ def summarize(results: list[ItemResult]) -> dict:
 
 
 def _is_not_found(err: HAError) -> bool:
+    """Die Picnic-Integration meldet "No product found ..." als HTTP 400 (ServiceValidationError)."""
     msg = (err.message or "").lower()
-    return err.status == 400 and ("no product" in msg or "product" in msg or "not found" in msg)
+    return err.status == 400 and ("product" in msg or "not found" in msg)
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class SyncManager:
@@ -98,10 +100,8 @@ class SyncManager:
     def start(self, items: list[SyncItem]) -> dict:
         with self._lock:
             if self._state.running:
-                raise RuntimeError("Es läuft bereits ein Sync.")
-            self._state = JobState(
-                id=self._state.id + 1, running=True, total=len(items), started=_now()
-            )
+                raise ConflictError("Es läuft bereits ein Sync.")
+            self._state = JobState(id=self._state.id + 1, running=True, total=len(items), started=_now())
             state = self._state
         thread = threading.Thread(target=self._run, args=(state, items), daemon=True)
         thread.start()
@@ -117,16 +117,20 @@ class SyncManager:
                 with self._lock:
                     state.results.append(result)
                     state.done += 1
-        except Exception as err:  # noqa: BLE001 - Job darf nie hängen bleiben
+        except Exception as err:
+            # Der Job darf nie im Zustand "läuft" hängen bleiben.
             _LOGGER.exception("Sync abgebrochen")
             with self._lock:
                 state.error = str(err)
         finally:
             with self._lock:
-                state.running = False
                 state.current = ""
                 state.finished = _now()
-            self._finish(state)
+            # Verlauf vor dem Freigeben schreiben, damit die Oberfläche ihn direkt anzeigen kann.
+            self._save_history(state)
+            with self._lock:
+                state.running = False
+            self._notify(state)
 
     def _sync_item(self, item: SyncItem) -> ItemResult:
         res = ItemResult(uid=item.uid, summary=item.summary, search=item.search, quantity=item.quantity)
@@ -156,20 +160,25 @@ class SyncManager:
             res.message = f"In Picnic, aber in Bring nicht abgehakt: {err.message}"
         return res
 
-    def _finish(self, state: JobState) -> None:
-        counts = summarize(state.results)
-        self.store.add_history(
-            {
-                "id": state.id,
-                "started": state.started,
-                "finished": state.finished,
-                "summary": counts,
-                "error": state.error,
-                "results": [asdict(r) for r in state.results],
-            }
-        )
+    def _save_history(self, state: JobState) -> None:
+        try:
+            self.store.add_history(
+                {
+                    "id": state.id,
+                    "started": state.started,
+                    "finished": state.finished,
+                    "summary": summarize(state.results),
+                    "error": state.error,
+                    "results": [asdict(r) for r in state.results],
+                }
+            )
+        except OSError:
+            _LOGGER.exception("Verlauf konnte nicht gespeichert werden")
+
+    def _notify(self, state: JobState) -> None:
         if not self.options.get("notification", True):
             return
+        counts = summarize(state.results)
         title = "Picnic Sync"
         lines = [f"{counts[DONE]} von {counts['total']} Artikeln in den Picnic-Warenkorb übertragen."]
         problems = [r for r in state.results if r.status != DONE]
@@ -187,8 +196,8 @@ class SyncManager:
 
 def wait_for(manager: SyncManager, timeout: float = 10) -> dict:
     """Hilfsfunktion für Tests: wartet, bis der Job fertig ist."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         status = manager.status()
         if not status["running"]:
             return status

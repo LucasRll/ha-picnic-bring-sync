@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.6
+
+Code-Review, keine neuen Funktionen:
+
+- Sicherheit: Sicherheits-Header (Content-Security-Policy, nosniff), nur JSON-Anfragen (Schutz vor Formular-Posts), Größenlimit für Anfragen, Prüfung der Eingaben, Entity-IDs in URLs kodiert, nur HTTP(S) für die Home-Assistant-Verbindung.
+- Robustheit: unerwartete Fehler liefern eine saubere Fehlermeldung statt eines Verbindungsabbruchs; beschädigte Datendateien werden gesichert statt überschrieben; Daten werden mit fsync geschrieben.
+- Ablauf: Verlauf wird gespeichert, bevor das Ergebnis angezeigt wird; Benachrichtigung blockiert die Anzeige nicht mehr.
+- Barrierefreiheit: Tabs, Fortschrittsbalken und Meldungen für Screenreader ausgezeichnet, Fokus im Dialog, sichtbarer Tastaturfokus, reduzierte Animationen auf Wunsch des Systems.
+- Watchdog: Home Assistant startet die App neu, falls sie nicht mehr antwortet.
+- Mindestversion Home Assistant 2024.8 angegeben.
+
 ## 0.1.5
 
 - Ist der Picnic-Warenkorb nicht verfügbar, wird die Bring-Liste trotzdem angezeigt. Der Sync ist dann gesperrt, und es erscheint ein Knopf „Picnic-Verbindung neu laden“.
