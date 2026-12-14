@@ -44,6 +44,10 @@ profile picnic_bring_sync flags=(attach_disconnected,mediate_deleted) {
     /app/ r,
     /app/** r,
 
+    # Supervisor-Token aus dem s6-Container-Environment
+    /run/s6/container_environment/ r,
+    /run/s6/container_environment/* r,
+
     # Optionen, Zuordnungen und Verlauf
     /data/ r,
     /data/** rw,

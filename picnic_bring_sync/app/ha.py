@@ -12,6 +12,27 @@ from typing import Any
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_URL = "http://supervisor/core/api"
+S6_ENV_DIR = "/run/s6/container_environment"
+
+
+def _find_token() -> tuple[str, str]:
+    """Supervisor-Token aus der Umgebung oder dem s6-Container-Environment lesen.
+
+    Gibt (Token, Quelle) zurück; die Quelle wird nur fürs Log verwendet.
+    """
+    for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN", "HA_TOKEN"):
+        value = os.environ.get(name)
+        if value:
+            return value.strip(), f"Umgebungsvariable {name}"
+    for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
+        try:
+            with open(os.path.join(S6_ENV_DIR, name), encoding="utf-8") as fh:
+                value = fh.read().strip()
+            if value:
+                return value, f"{S6_ENV_DIR}/{name}"
+        except OSError:
+            continue
+    return "", ""
 
 
 class HAError(Exception):
@@ -26,7 +47,14 @@ class HAError(Exception):
 class HomeAssistant:
     def __init__(self, base_url: str | None = None, token: str | None = None, timeout: float = 30) -> None:
         self.base_url = (base_url or os.environ.get("HA_URL") or DEFAULT_URL).rstrip("/")
-        self.token = token or os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HA_TOKEN", "")
+        source = "Parameter"
+        if not token:
+            token, source = _find_token()
+        self.token = token
+        if self.token:
+            _LOGGER.info("Supervisor-Token gefunden (%s)", source)
+        else:
+            _LOGGER.error("Kein Supervisor-Token gefunden – Zugriff auf Home Assistant wird fehlschlagen.")
         self.timeout = timeout
 
     # -- Low level -----------------------------------------------------------
@@ -46,6 +74,8 @@ class HomeAssistant:
                 message = json.loads(raw).get("message", raw)
             except (ValueError, AttributeError):
                 pass
+            if err.code == 401:
+                message = "Kein Zugriff auf Home Assistant (401). Bitte die App neu starten."
             raise HAError(message or f"HTTP {err.code}", err.code) from err
         except (urllib.error.URLError, TimeoutError, OSError) as err:
             raise HAError(f"Home Assistant nicht erreichbar: {err}") from err

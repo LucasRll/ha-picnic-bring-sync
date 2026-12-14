@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Behoben: „401: Unauthorized“ beim Laden der Liste. Das Supervisor-Token wird jetzt per `with-contenv` bzw. aus dem s6-Container-Environment gelesen.
+- Verständlichere Fehlermeldung bei fehlendem Zugriff.
+
 ## 0.1.1
 
 - Eigenes AppArmor-Profil: Sicherheitsbewertung steigt von 7 auf 8.

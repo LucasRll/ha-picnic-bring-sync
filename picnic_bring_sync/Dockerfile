@@ -16,4 +16,5 @@ COPY app /app
 RUN python3 -m compileall -q /app
 WORKDIR /app
 
-CMD [ "python3", "-u", "/app/main.py" ]
+# with-contenv übergibt die Container-Umgebung (u. a. SUPERVISOR_TOKEN) an Python
+CMD [ "/command/with-contenv", "python3", "-u", "/app/main.py" ]
