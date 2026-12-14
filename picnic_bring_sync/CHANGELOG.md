@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Behoben: AppArmor-Profil ließ sich nicht laden. Nicht überall verfügbare Variablen (`@{pid}`) entfernt, Namensauflösung über die Standard-Abstraktion `nameservice`.
+
 ## 0.1.2
 
 - Behoben: „401: Unauthorized“ beim Laden der Liste. Das Supervisor-Token wird jetzt per `with-contenv` bzw. aus dem s6-Container-Environment gelesen.
