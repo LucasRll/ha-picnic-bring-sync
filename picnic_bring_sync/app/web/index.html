@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Picnic Sync</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="title">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 18a2 2 0 1 1 0 4 2 2 0 0 1 0-4M1 2h3.27l.94 2H20a1 1 0 0 1 1 1c0 .17-.05.34-.12.5l-3.58 6.47c-.34.61-1 1.03-1.75 1.03H8.1l-.9 1.63-.03.12a.25.25 0 0 0 .25.25H19v2H7a2 2 0 0 1-2-2c0-.35.09-.68.24-.96l1.36-2.45L3 4H1V2m6 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4m9-7 2.78-5H6.14l2.36 5H16z"/></svg>
+      <div>
+        <h1>Picnic Sync</h1>
+        <p class="route" id="route">Bring → Picnic</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="list" role="tab">Einkaufsliste</button>
+      <button class="tab" data-tab="mappings" role="tab">Zuordnungen</button>
+      <button class="tab" data-tab="history" role="tab">Verlauf</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Einkaufsliste -->
+    <section id="tab-list" class="panel">
+      <div id="list-error" class="notice error" hidden></div>
+
+      <div class="card">
+        <div class="toolbar">
+          <label class="check">
+            <input type="checkbox" id="select-all">
+            <span>Alle</span>
+          </label>
+          <span id="selection-info" class="muted"></span>
+          <button class="icon-btn" id="reload" title="Neu laden" aria-label="Neu laden">
+            <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          </button>
+        </div>
+        <div class="list-head">
+          <span></span><span>Artikel</span><span>Menge</span><span>Suchbegriff bei Picnic</span>
+        </div>
+        <ul id="items" class="items"></ul>
+        <div id="empty" class="empty" hidden>
+          <p>Die Bring-Liste ist leer.</p>
+        </div>
+        <div id="loading" class="empty">
+          <div class="spinner"></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="sync-btn" disabled>An Picnic senden</button>
+      </div>
+    </section>
+
+    <!-- Zuordnungen -->
+    <section id="tab-mappings" class="panel" hidden>
+      <div class="card pad">
+        <p class="muted">
+          Eine Zuordnung legt fest, wonach bei Picnic gesucht wird. Ohne Zuordnung wird der Bring-Name verwendet.
+          Du kannst Zuordnungen auch direkt in der Einkaufsliste im Feld „Suchbegriff“ ändern.
+        </p>
+        <form id="mapping-form" class="mapping-form">
+          <input id="map-bring" placeholder="Bring-Name, z. B. Aufschnitt" required>
+          <span class="arrow">→</span>
+          <input id="map-search" placeholder="Picnic-Suche, z. B. veganer Aufschnitt" required>
+          <button class="primary small" type="submit">Speichern</button>
+        </form>
+      </div>
+      <div class="card">
+        <ul id="mappings" class="rows"></ul>
+        <div id="mappings-empty" class="empty" hidden><p>Noch keine Zuordnungen.</p></div>
+      </div>
+    </section>
+
+    <!-- Verlauf -->
+    <section id="tab-history" class="panel" hidden>
+      <div class="card">
+        <ul id="history" class="rows"></ul>
+        <div id="history-empty" class="empty" hidden><p>Noch kein Sync gelaufen.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sync-Dialog -->
+  <div id="overlay" class="overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+      <div id="progress-view">
+        <div class="cart-anim" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M17 18a2 2 0 1 1 0 4 2 2 0 0 1 0-4M1 2h3.27l.94 2H20a1 1 0 0 1 1 1c0 .17-.05.34-.12.5l-3.58 6.47c-.34.61-1 1.03-1.75 1.03H8.1l-.9 1.63-.03.12a.25.25 0 0 0 .25.25H19v2H7a2 2 0 0 1-2-2c0-.35.09-.68.24-.96l1.36-2.45L3 4H1V2m6 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4m9-7 2.78-5H6.14l2.36 5H16z"/></svg>
+          <span class="drop d1"></span><span class="drop d2"></span><span class="drop d3"></span>
+        </div>
+        <h2 id="dlg-title">Wird an Picnic übertragen …</h2>
+        <p id="progress-text" class="muted">Starte …</p>
+        <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+        <p id="progress-count" class="count"></p>
+      </div>
+      <div id="result-view" hidden>
+        <div id="result-icon" class="result-icon"></div>
+        <h2 id="result-title"></h2>
+        <p id="result-text" class="muted"></p>
+        <ul id="result-problems" class="problems"></ul>
+        <button class="primary" id="result-close">Fertig</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

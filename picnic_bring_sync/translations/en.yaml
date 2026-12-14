@@ -1,0 +1,16 @@
+configuration:
+  bring_entity:
+    name: Bring list
+    description: Entity of the Bring shopping list in Home Assistant, e.g. todo.shopping_list.
+  picnic_entity:
+    name: Picnic cart
+    description: Entity of the Picnic shopping cart, e.g. todo.picnic_shopping_cart.
+  max_quantity:
+    name: Maximum quantity per item
+    description: Protects against typos. Larger quantities are capped to this value.
+  notification:
+    name: Notification after sync
+    description: Creates a Home Assistant notification after each sync.
+  notify_service:
+    name: Additional notify service
+    description: Optional, e.g. notify.mobile_app_my_phone. Leave empty if not needed.
