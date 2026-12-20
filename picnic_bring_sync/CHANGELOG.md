@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- Der Eintrag in der Seitenleiste ist jetzt für alle Home-Assistant-Nutzer sichtbar, nicht nur für Admins (`panel_admin: false`).
+
 ## 0.1.7
 
 - Veraltete Option `watchdog` durch einen Docker-`HEALTHCHECK` ersetzt.
